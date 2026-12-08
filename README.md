@@ -13,6 +13,7 @@ Grafica ispirata al logo **SparkUp Management**: nero `#1e1e1e`, bianco e rosso 
 | Sezione | Cosa fa |
 |---|---|
 | **Modelle** | Elenco con filtri (percorso, corporatura, altezza, età, taglia, testo) e selezione "Proponi" |
+| **Profilo e portfolio** | Caricamento diretto della foto profilo e delle foto del book (anche dal modulo della scheda), scelta dalla galleria, ordine con frecce, stampa/PDF del portfolio in A4. Il portfolio alimenta composit e proposte |
 | **Scheda** | Seno, vita, fianchi, taglia pantalone, taglia seno, età, altezza, peso, corporatura (esile/normotipo/robusta), occhi, capelli, scarpe, contatti. Storico delle misure |
 | **Foto consigliate** | Generi fotografici ordinati per compatibilità (editoriale, beauty, catalogo, lifestyle, glamour/curvy, beachwear, intimo, petite, street, fine art) con consigli di scatto e link di riferimento a Pinterest, Unsplash, Google Immagini e all'album Google Foto |
 | **Alimentazione** | BMI, classe OMS, peso nella norma per l'altezza, indicazioni sulla scelta degli alimenti, accorgimenti pre-shooting e per il percorso. Avvisi per sottopeso e minorenni |

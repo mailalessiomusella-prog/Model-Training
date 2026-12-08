@@ -143,6 +143,18 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 table.t td,table.t th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
 .prop-sheet .pm{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);break-inside:avoid}
 .prop-sheet .pm img{width:110px;height:146px;object-fit:cover;border-radius:8px}
+.prop-sheet .pf-strip{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.prop-sheet .pf-strip img{width:56px;height:74px;border-radius:5px}
+.book-wrap{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:14px;align-items:start}
+@media (max-width:760px){.book-wrap{grid-template-columns:1fr}}
+.prof-big{aspect-ratio:3/4;border-radius:12px;background:var(--surface2);overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);cursor:pointer;border:1px dashed var(--line)}
+.prof-big img{width:100%;height:100%;object-fit:cover;display:block}
+.bitem{display:flex;flex-direction:column;gap:6px}
+.bctl{display:flex;gap:4px;flex-wrap:wrap}.bctl .btn{flex:1;justify-content:center;padding:4px 4px;min-width:0;font-size:12px}
+@media (max-width:760px){.prof-big{max-width:240px;margin:0 auto}}
+.picker{justify-content:flex-start;overflow:auto}
+.picker-in{background:var(--surface);color:var(--ink);border-radius:14px;padding:16px;width:min(100%,900px);margin:auto}
+input[type=file]{font-size:13px;text-transform:none;letter-spacing:0;color:var(--ink);padding:6px 0}
 .hide{display:none!important}
 @media print{
   header.top,.noprint,.subtabs{display:none!important}
@@ -495,20 +507,30 @@ async function viewEdit(id){
     if(t==='area')return `<label class="f wide">${l}<textarea name="${k}">${v}</textarea></label>`;
     return `<label class="f">${l}${req?' *':''}<input type="${t}" name="${k}" value="${v}" ${t==='number'?'step="any" inputmode="decimal"':''} ${req?'required':''}></label>`;
   }).join('')}</div></fieldset>`).join('')}
+  <fieldset><legend>Foto</legend><div class="grid-form">
+    <label class="f">Foto profilo${m.profilePhotoId?' (sostituisce l\'attuale)':''}<input type="file" id="efProf" accept="image/*"></label>
+    <label class="f">Foto portfolio (anche più di una)<input type="file" id="efPort" accept="image/*" multiple></label></div>
+    <p class="small muted" style="margin:8px 0 0">Puoi caricarle anche dopo, dalla sezione "Profilo e portfolio" della modella.</p></fieldset>
   <p class="small muted">* campi necessari per l'analisi. Valutazione volto e pelle: giudizio del booker, serve per il percorso beauty.</p>
   <div class="row"><button class="btn primary" type="submit">Salva scheda</button><a class="btn" href="${id?'#/m/'+id:'#/'}">Annulla</a>
   ${id?'<span class="grow"></span><button class="btn danger" type="button" id="delM">Elimina modella</button>':''}</div></form>`;
   $('#ef').onsubmit=async e=>{
     e.preventDefault();
     const fd=new FormData(e.target); const o={...m};
-    for(const[k,v]of fd.entries())o[k]=typeof v==='string'?v.trim():v;
+    for(const[k,v]of fd.entries())if(typeof v==='string')o[k]=v.trim();
     if(!o.id){o.id=uid();o.created=Date.now();}
     o.updated=Date.now();
     o.history=o.history||[];
     const snap={d:Date.now(),peso:o.peso,seno:o.seno,vita:o.vita,fianchi:o.fianchi};
     const last=o.history[o.history.length-1];
     if(!last||['peso','seno','vita','fianchi'].some(k=>String(last[k])!==String(snap[k])))o.history.push(snap);
-    await DB.put('models',o);toast('Scheda salvata');location.hash='#/m/'+o.id;
+    const fProf=[...$('#efProf').files], fPort=[...$('#efPort').files];
+    if(fProf.length||fPort.length){
+      toast('Carico le foto…');
+      if(fProf.length){const ids=await addPhotos(o.id,fProf.slice(0,1));if(ids[0])o.profilePhotoId=ids[0];}
+      if(fPort.length){const ids=await addPhotos(o.id,fPort);o.portfolioIds=[...(o.portfolioIds||[]),...ids];}
+    }
+    await DB.put('models',o);toast('Scheda salvata');location.hash='#/m/'+o.id+(fProf.length||fPort.length?'/book':'');
   };
   if(id)$('#delM').onclick=async()=>{
     if(!confirm('Eliminare definitivamente la modella e tutte le sue foto?'))return;
@@ -518,14 +540,14 @@ async function viewEdit(id){
 }
 
 /* ============================ VISTA: MODELLA ============================ */
-const SUB=[['scheda','Scheda'],['foto','Foto consigliate'],['alimentazione','Alimentazione'],['percorso','Percorso moda'],['galleria','Galleria'],['composit','Composit']];
+const SUB=[['scheda','Scheda'],['book','Profilo e portfolio'],['foto','Foto consigliate'],['alimentazione','Alimentazione'],['percorso','Percorso moda'],['galleria','Galleria'],['composit','Composit']];
 async function viewModel(id,tab){
   const m=await DB.get('models',id); if(!m){location.hash='#/';return;}
   const photos=(await DB.byModel(id)).sort((a,b)=>b.date-a.date);
   const prof=photos.find(p=>p.id===m.profilePhotoId);
   const M=metrics(m);
   app.innerHTML=`<div class="hero">
-    <div class="avatar">${prof?`<img src="${photoURL(prof)}" alt="">`:esc((m.nome||'?')[0])}</div>
+    <a class="avatar" href="#/m/${id}/book" title="Foto profilo e portfolio" style="text-decoration:none">${prof?`<img src="${photoURL(prof)}" alt="">`:`<span class="small" style="font-family:var(--sans);text-align:center;padding:8px">+ Foto<br>profilo</span>`}</a>
     <div class="grow" style="min-width:240px">
       <div class="row"><h1 class="grow" style="margin:0">${esc(m.nome)} ${esc(m.cognome||'')}</h1>
         <label class="btn sm noprint" style="cursor:pointer"><input type="checkbox" id="selMe" ${SEL.has(id)?'checked':''}> Proponi</label>
@@ -533,12 +555,12 @@ async function viewModel(id,tab){
       <div class="muted">${[m.eta?m.eta+' anni':'',m.citta,BODY.find(b=>b[0]===m.corporatura)?.[1]].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="chips" style="margin-top:6px">${topPaths(m).map(x=>`<span class="chip ${primaryStatus(m)==='ok'?'good':primaryStatus(m)==='pot'?'warn':''}">${esc(x)}</span>`).join('')}</div>
     </div></div>
-  <div class="subtabs noprint">${SUB.map(([k,l])=>`<button data-t="${k}" class="${tab===k?'on':''}">${l}${k==='galleria'?` (${photos.length})`:''}</button>`).join('')}</div>
+  <div class="subtabs noprint">${SUB.map(([k,l])=>`<button data-t="${k}" class="${tab===k?'on':''}">${l}${k==='galleria'?` (${photos.length})`:k==='book'?` (${(m.portfolioIds||[]).filter(i=>photos.some(p=>p.id===i)).length})`:''}</button>`).join('')}</div>
   <div id="tab"></div>`;
   $('#selMe').onchange=e=>{e.target.checked?SEL.add(id):SEL.delete(id);saveSel();};
   $$('.subtabs button').forEach(b=>b.onclick=()=>location.hash=`#/m/${id}/${b.dataset.t}`);
   const T=$('#tab');
-  ({scheda:tabScheda,foto:tabFoto,alimentazione:tabNutri,percorso:tabPath,galleria:tabGallery,composit:tabComposit}[tab]||tabScheda)(T,m,M,photos);
+  ({scheda:tabScheda,book:tabBook,foto:tabFoto,alimentazione:tabNutri,percorso:tabPath,galleria:tabGallery,composit:tabComposit}[tab]||tabScheda)(T,m,M,photos);
 }
 
 function tabScheda(T,m,M){
@@ -604,11 +626,97 @@ function tabPath(T,m,M){
 }
 
 /* ---------- GALLERIA ---------- */
+/* carica e ridimensiona: restituisce gli id delle foto create */
 async function addPhotos(modelId,files){
-  let n=0;
+  const ids=[];
   for(const f of files){if(!f.type.startsWith('image/'))continue;
-    try{const r=await resizeImage(f);await DB.put('photos',{id:uid(),modelId,blob:r.blob,w:r.w,h:r.h,date:f.lastModified||Date.now(),added:Date.now(),genre:'',fav:false,note:''});n++;}catch(e){console.warn(e);}}
-  return n;
+    try{const r=await resizeImage(f);const id=uid();await DB.put('photos',{id,modelId,blob:r.blob,w:r.w,h:r.h,date:f.lastModified||Date.now(),added:Date.now(),genre:'',fav:false,note:''});ids.push(id);}catch(e){console.warn(e);}}
+  return ids;
+}
+function pickFiles(multi){return new Promise(res=>{const fp=$('#filePick');fp.multiple=!!multi;fp.value='';fp.onchange=()=>res([...fp.files]);fp.click();});}
+async function freshModel(id){return DB.get('models',id);}
+
+/* ---------- PROFILO E PORTFOLIO ---------- */
+function tabBook(T,m,M,photos){
+  const byId=new Map(photos.map(p=>[p.id,p]));
+  const port=(m.portfolioIds||[]).map(id=>byId.get(id)).filter(Boolean);
+  const prof=byId.get(m.profilePhotoId);
+  T.innerHTML=`<div class="book-wrap">
+   <div class="card prof-card"><h3>Foto profilo</h3>
+    <div class="prof-big" id="profBig">${prof?`<img src="${photoURL(prof)}" alt="Foto profilo">`:'<span>Nessuna foto profilo<br><span class="small">tocca per caricarla</span></span>'}</div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="upProf">${prof?'Cambia foto':'Carica foto profilo'}</button>
+      ${photos.length?'<button class="btn" id="pickProf">Dalla galleria</button>':''}${prof?'<button class="btn danger" id="rmProf">Rimuovi</button>':''}</div>
+    <p class="small muted">Primo piano frontale, luce naturale, trucco leggero, nessun filtro. È la prima immagine che il cliente vede nelle proposte e nell'elenco.</p></div>
+   <div class="card"><div class="row" style="margin-bottom:6px"><h3 class="grow" style="margin:0">Portfolio <span class="muted small" style="font-family:var(--sans)">${port.length} foto</span></h3>
+     <button class="btn primary" id="upPort">Carica foto</button>${photos.length?'<button class="btn" id="pickPort">Scegli dalla galleria</button>':''}<button class="btn" id="prPort" ${port.length?'':'disabled'}>Stampa / PDF</button></div>
+    <p class="small muted" style="margin-top:0">Il book da mostrare ai clienti. Ideale 8–12 scatti: primo piano, figura intera, mezzo busto, profilo, beauty e 2–3 look diversi. Usa le frecce per l'ordine: la prima foto apre il book.</p>
+    <div class="drop" id="dropPort" style="padding:14px;margin-bottom:12px"><b>+ Aggiungi al portfolio</b> <span class="small">tocca o trascina qui le immagini</span></div>
+    ${port.length?`<div class="gallery">${port.map((p,i)=>`<div class="bitem"><div class="gitem" data-id="${p.id}"><img loading="lazy" src="${photoURL(p)}" alt=""><span class="order">${i+1}</span>${p.genre?`<span class="tag">${esc(genreLabel(p.genre))}</span>`:''}</div>
+      <div class="bctl"><button class="btn sm" data-mv="-1" data-i="${i}" ${i===0?'disabled':''} aria-label="Sposta prima">←</button><button class="btn sm" data-mv="1" data-i="${i}" ${i===port.length-1?'disabled':''} aria-label="Sposta dopo">→</button><button class="btn sm" data-prof="${p.id}" title="Usa come foto profilo">Profilo</button><button class="btn sm danger" data-rm="${i}" title="Togli dal portfolio (resta in galleria)">×</button></div></div>`).join('')}</div>`:'<p class="muted small">Nessuna foto nel portfolio.</p>'}
+   </div></div>`;
+  const save=async fn=>{const fm=await freshModel(m.id);fn(fm);await DB.put('models',fm);route();};
+  const upProf=async files=>{if(!files.length)return;const ids=await addPhotos(m.id,files.slice(0,1));if(ids[0]){await save(fm=>fm.profilePhotoId=ids[0]);toast('Foto profilo caricata');}};
+  const upPort=async files=>{if(!files.length)return;toast('Carico le foto…');const ids=await addPhotos(m.id,files);await save(fm=>fm.portfolioIds=[...(fm.portfolioIds||[]),...ids]);toast(ids.length+' foto aggiunte al portfolio');};
+  $('#upProf').onclick=async()=>upProf(await pickFiles(false));
+  $('#profBig').onclick=async()=>{if(!prof)upProf(await pickFiles(false));else lightbox(m,photos,prof.id);};
+  if($('#pickProf'))$('#pickProf').onclick=async()=>{const r=await photoPicker(photos,{multi:false,title:'Scegli la foto profilo',selected:prof?[prof.id]:[]});if(r&&r[0])await save(fm=>fm.profilePhotoId=r[0]);};
+  if($('#rmProf'))$('#rmProf').onclick=()=>save(fm=>fm.profilePhotoId=null);
+  $('#upPort').onclick=async()=>upPort(await pickFiles(true));
+  if($('#pickPort'))$('#pickPort').onclick=async()=>{const r=await photoPicker(photos,{multi:true,title:'Scegli le foto del portfolio',selected:port.map(p=>p.id)});
+    if(r)await save(fm=>{const keep=(fm.portfolioIds||[]).filter(id=>r.includes(id));fm.portfolioIds=[...keep,...r.filter(id=>!keep.includes(id))];});};
+  const drop=$('#dropPort');
+  drop.onclick=async()=>upPort(await pickFiles(true));
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};
+  drop.ondragleave=()=>drop.classList.remove('over');
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');upPort([...e.dataTransfer.files]);};
+  $$('[data-mv]',T).forEach(b=>b.onclick=()=>{const i=+b.dataset.i,j=i+(+b.dataset.mv);save(fm=>{const a=(fm.portfolioIds||[]).filter(id=>byId.has(id));[a[i],a[j]]=[a[j],a[i]];fm.portfolioIds=a;});});
+  $$('[data-rm]',T).forEach(b=>b.onclick=()=>{const i=+b.dataset.rm;save(fm=>{const a=(fm.portfolioIds||[]).filter(id=>byId.has(id));a.splice(i,1);fm.portfolioIds=a;});});
+  $$('[data-prof]',T).forEach(b=>b.onclick=()=>save(fm=>fm.profilePhotoId=b.dataset.prof).then(()=>toast('Foto profilo aggiornata')));
+  $$('.bitem .gitem',T).forEach(el=>el.onclick=()=>lightbox(m,photos,el.dataset.id));
+  $('#prPort').onclick=()=>printPortfolio(m,prof,port);
+}
+function photoPicker(photos,{multi,title,selected=[]}){
+  return new Promise(res=>{
+    const sel=new Set(selected);
+    const lb=document.createElement('div');lb.className='lightbox picker';
+    lb.innerHTML=`<div class="picker-in"><div class="row" style="margin-bottom:10px"><h3 class="grow" style="margin:0">${esc(title)}</h3>
+      <button class="btn" data-x>Annulla</button><button class="btn primary" data-ok>${multi?'Conferma':'Usa questa'}</button></div>
+      <div class="gallery">${photos.map(p=>`<div class="gitem ${sel.has(p.id)?'picked':''}" data-id="${p.id}"><img loading="lazy" src="${photoURL(p)}" alt="">${sel.has(p.id)?'<span class="order">✓</span>':''}</div>`).join('')}</div></div>`;
+    document.body.appendChild(lb);
+    const done=v=>{lb.remove();res(v);};
+    $('[data-x]',lb).onclick=()=>done(null);
+    $('[data-ok]',lb).onclick=()=>done([...sel]);
+    $$('.gitem',lb).forEach(el=>el.onclick=()=>{const id=el.dataset.id;
+      if(!multi){sel.clear();$$('.gitem',lb).forEach(x=>{x.classList.remove('picked');x.querySelector('.order')?.remove();});}
+      if(sel.has(id)){sel.delete(id);el.classList.remove('picked');el.querySelector('.order')?.remove();}
+      else{sel.add(id);el.classList.add('picked');el.insertAdjacentHTML('beforeend','<span class="order">✓</span>');}});
+  });
+}
+async function printPortfolio(m,prof,port){
+  const w=window.open('','_blank');if(!w){toast('Consenti i popup per stampare');return;}
+  const name=`${m.nome||''} ${m.cognome||''}`.trim();
+  const meas=[m.altezza&&m.altezza+' cm',m.seno&&m.vita&&m.fianchi&&`${m.seno}-${m.vita}-${m.fianchi}`,m.tagliaPantalone&&'taglia '+m.tagliaPantalone,m.scarpe&&'scarpe '+m.scarpe,m.occhi&&'occhi '+m.occhi,m.capelli&&'capelli '+m.capelli].filter(Boolean).join(' · ');
+  const cover=prof?await blobToDataURL(prof.blob):'';
+  const imgs=[];for(const p of port)imgs.push(await blobToDataURL(p.blob));
+  const foot=`<div class="ft"><span>${esc(name)}<i></i></span><span>${esc([SETTINGS.agency,SETTINGS.agencyContact].filter(Boolean).join(' · '))}</span></div>`;
+  w.document.write(`<!doctype html><html><head><title>Portfolio ${esc(name)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400&display=swap" rel="stylesheet">
+  <style>@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Jost,"Century Gothic",Arial,sans-serif;color:#1e1e1e}
+  .pg{width:210mm;height:297mm;padding:14mm;display:flex;flex-direction:column;page-break-after:always;overflow:hidden}
+  .ph{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}.ph img{max-width:100%;max-height:100%;object-fit:contain}
+  .cv h1{font-weight:300;font-size:44pt;letter-spacing:.04em;text-transform:uppercase;margin:8mm 0 2mm}.cv p{margin:0;color:#555;font-size:12pt}
+  .ft{display:flex;justify-content:space-between;font-size:9pt;color:#777;padding-top:5mm;text-transform:uppercase;letter-spacing:.08em}
+  .ft i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#d64238;margin-left:4px;vertical-align:middle}</style></head><body>
+  <div class="pg cv"><div class="ph">${cover?`<img src="${cover}">`:''}</div><h1>${esc(name)}</h1><p>${esc(meas)}</p>${foot}</div>
+  ${imgs.map(u=>`<div class="pg"><div class="ph"><img src="${u}"></div>${foot}</div>`).join('')}
+  <script>window.onload=()=>setTimeout(()=>window.print(),500)<\/script></body></html>`);
+  w.document.close();
+}
+function defaultComposit(m,ph){
+  const has=id=>ph.some(p=>p.id===id);
+  let ids=(m.compositIds||[]).filter(has);
+  if(!ids.length)ids=[m.profilePhotoId,...(m.portfolioIds||[]),...ph.filter(p=>p.fav).map(p=>p.id),...ph.map(p=>p.id)].filter((v,i,a)=>v&&has(v)&&a.indexOf(v)===i).slice(0,5);
+  return ids;
 }
 function tabGallery(T,m,M,photos){
   let gf='';
@@ -618,12 +726,12 @@ function tabGallery(T,m,M,photos){
     T.innerHTML=`<div class="drop noprint" id="drop"><b>Carica scatti</b><br><span class="small">Tocca per scegliere dal dispositivo o trascina qui le immagini (anche quelle scaricate dall'album Google Foto)</span></div>
     <div class="row noprint" style="margin:12px 0"><label class="f" style="min-width:200px">Filtra per genere<select id="gf"><option value="">Tutti (${photos.length})</option><option value="_none" ${gf==='_none'?'selected':''}>Senza genere</option>${GENRES.map(g=>`<option value="${g.k}" ${gf===g.k?'selected':''}>${g.label}</option>`).join('')}</select></label>
     <span class="grow"></span><span class="small muted">Tocca una foto per impostarla come profilo, assegnare il genere o la data</span></div>
-    ${list.length?Object.entries(groups).map(([k,ps])=>`<div class="month">${k}</div><div class="gallery">${ps.map(p=>`<div class="gitem" data-id="${p.id}"><img loading="lazy" src="${photoURL(p)}" alt="">${p.genre?`<span class="tag">${esc(genreLabel(p.genre))}</span>`:''}${m.profilePhotoId===p.id?'<span class="star">Profilo</span>':p.fav?'<span class="star">★</span>':''}</div>`).join('')}</div>`).join(''):'<div class="empty">Nessuno scatto.</div>'}`;
+    ${list.length?Object.entries(groups).map(([k,ps])=>`<div class="month">${k}</div><div class="gallery">${ps.map(p=>`<div class="gitem" data-id="${p.id}"><img loading="lazy" src="${photoURL(p)}" alt="">${p.genre?`<span class="tag">${esc(genreLabel(p.genre))}</span>`:''}${m.profilePhotoId===p.id?'<span class="star">Profilo</span>':(m.portfolioIds||[]).includes(p.id)?'<span class="star">Portfolio</span>':p.fav?'<span class="star">★</span>':''}</div>`).join('')}</div>`).join(''):'<div class="empty">Nessuno scatto.</div>'}`;
     const drop=$('#drop');
-    drop.onclick=()=>{const fp=$('#filePick');fp.value='';fp.onchange=async()=>{const n=await addPhotos(m.id,[...fp.files]);toast(n+' foto caricate');route();};fp.click();};
+    drop.onclick=async()=>{const f=await pickFiles(true);if(!f.length)return;const ids=await addPhotos(m.id,f);toast(ids.length+' foto caricate');route();};
     drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};
     drop.ondragleave=()=>drop.classList.remove('over');
-    drop.ondrop=async e=>{e.preventDefault();drop.classList.remove('over');const n=await addPhotos(m.id,[...e.dataTransfer.files]);toast(n+' foto caricate');route();};
+    drop.ondrop=async e=>{e.preventDefault();drop.classList.remove('over');const ids=await addPhotos(m.id,[...e.dataTransfer.files]);toast(ids.length+' foto caricate');route();};
     $('#gf').onchange=e=>{gf=e.target.value;draw();};
     $$('.gitem').forEach(el=>el.onclick=()=>lightbox(m,photos,el.dataset.id));
   };
@@ -637,6 +745,7 @@ function lightbox(m,photos,pid){
   <div class="bar"><select id="lbG"><option value="">Genere…</option>${GENRES.map(g=>`<option value="${g.k}" ${p.genre===g.k?'selected':''}>${g.label}</option>`).join('')}</select>
   <input type="date" id="lbD" value="${iso}">
   <button class="btn" id="lbP">${m.profilePhotoId===p.id?'✓ Foto profilo':'Imposta come profilo'}</button>
+  <button class="btn" id="lbB">${(m.portfolioIds||[]).includes(p.id)?'✓ Nel portfolio':'+ Portfolio'}</button>
   <button class="btn" id="lbF">${p.fav?'★ Preferita':'☆ Preferita'}</button>
   <button class="btn" id="lbDl">Scarica</button>
   <button class="btn danger" id="lbX">Elimina</button>
@@ -646,10 +755,12 @@ function lightbox(m,photos,pid){
   $('#lbC',lb).onclick=close; lb.onclick=e=>{if(e.target===lb)close();};
   $('#lbG',lb).onchange=async e=>{p.genre=e.target.value;await DB.put('photos',p);toast('Genere assegnato');};
   $('#lbD',lb).onchange=async e=>{if(e.target.value){p.date=new Date(e.target.value+'T12:00').getTime();await DB.put('photos',p);}};
-  $('#lbP',lb).onclick=async e=>{m.profilePhotoId=p.id;await DB.put('models',m);e.target.textContent='✓ Foto profilo';toast('Foto profilo aggiornata');};
+  $('#lbP',lb).onclick=async e=>{const fm=await freshModel(m.id);fm.profilePhotoId=p.id;m.profilePhotoId=p.id;await DB.put('models',fm);e.target.textContent='✓ Foto profilo';toast('Foto profilo aggiornata');};
   $('#lbF',lb).onclick=async e=>{p.fav=!p.fav;await DB.put('photos',p);e.target.textContent=p.fav?'★ Preferita':'☆ Preferita';};
   $('#lbDl',lb).onclick=()=>{const a=document.createElement('a');a.href=photoURL(p);a.download=`${m.nome||'foto'}-${p.id}.jpg`;a.click();};
-  $('#lbX',lb).onclick=async()=>{if(!confirm('Eliminare questa foto?'))return;await DB.del('photos',p.id);if(m.profilePhotoId===p.id){m.profilePhotoId=null;await DB.put('models',m);}close();};
+  $('#lbB',lb).onclick=async e=>{const fm=await freshModel(m.id);const a=fm.portfolioIds||[];const i=a.indexOf(p.id);if(i>=0)a.splice(i,1);else a.push(p.id);fm.portfolioIds=a;await DB.put('models',fm);m.portfolioIds=a;e.target.textContent=i>=0?'+ Portfolio':'✓ Nel portfolio';toast(i>=0?'Tolta dal portfolio':'Aggiunta al portfolio');};
+  $('#lbX',lb).onclick=async()=>{if(!confirm('Eliminare questa foto?'))return;await DB.del('photos',p.id);const fm=await freshModel(m.id);
+    if(fm.profilePhotoId===p.id)fm.profilePhotoId=null;fm.portfolioIds=(fm.portfolioIds||[]).filter(x=>x!==p.id);fm.compositIds=(fm.compositIds||[]).filter(x=>x!==p.id);await DB.put('models',fm);close();};
 }
 
 /* ---------- COMPOSIT ---------- */
@@ -685,8 +796,7 @@ async function renderComposit(m,front,backs){
 }
 function tabComposit(T,m,M,photos){
   if(!photos.length){T.innerHTML=`<div class="card empty"><h3>Carica prima gli scatti</h3><p>Il composit si compone con una foto di copertina e quattro foto sul retro, scelte dalla galleria.</p><a class="btn primary" href="#/m/${m.id}/galleria">Vai alla galleria</a></div>`;return;}
-  let pick=(m.compositIds||[]).filter(id=>photos.some(p=>p.id===id));
-  if(!pick.length){pick=[m.profilePhotoId,...photos.filter(p=>p.fav).map(p=>p.id),...photos.map(p=>p.id)].filter((v,i,a)=>v&&a.indexOf(v)===i).slice(0,5);}
+  let pick=defaultComposit(m,photos);
   const draw=async()=>{
     T.innerHTML=`<div class="card" style="margin-bottom:14px"><h3>Scegli gli scatti</h3><p class="small muted" style="margin-top:0">Tocca in ordine: 1 = copertina (primo piano o figura intera), 2–5 = retro (consigliati: figura intera, beauty, mezzo busto, costume o look). Ritocca per togliere.</p>
     <div class="gallery">${photos.map(p=>{const i=pick.indexOf(p.id);return `<div class="gitem ${i>=0?'picked':''}" data-id="${p.id}"><img loading="lazy" src="${photoURL(p)}" alt="">${i>=0?`<span class="order">${i+1}</span>`:''}${p.genre?`<span class="tag">${esc(genreLabel(p.genre))}</span>`:''}</div>`;}).join('')}</div></div>
@@ -742,7 +852,8 @@ async function viewProposal(){
       ${d.note?`<p style="white-space:pre-wrap">${esc(d.note)}</p>`:''}
       ${models.map(m=>{const p=pmap.get(m.profilePhotoId);return `<div class="pm">${p?`<img src="${photoURL(p)}" alt="">`:''}<div><h3 style="margin:0">${esc(m.nome)} ${esc(m.cognome||'')}</h3>
       <div class="small">${[m.eta&&m.eta+' anni',m.altezza&&m.altezza+' cm',m.seno&&m.vita&&m.fianchi&&`${m.seno}-${m.vita}-${m.fianchi}`,m.tagliaPantalone&&'taglia '+m.tagliaPantalone,m.scarpe&&'scarpe '+m.scarpe,m.occhi&&'occhi '+m.occhi,m.capelli&&'capelli '+m.capelli].filter(Boolean).map(esc).join(' · ')}</div>
-      <div class="chips" style="margin-top:6px">${topPaths(m).map(x=>`<span class="chip">${esc(x)}</span>`).join('')}</div></div></div>`;}).join('')}`;
+      <div class="chips" style="margin-top:6px">${topPaths(m).map(x=>`<span class="chip">${esc(x)}</span>`).join('')}</div>
+      ${(()=>{const pf=(m.portfolioIds||[]).map(id=>pmap.get(id)).filter(Boolean).slice(0,6);return pf.length?`<div class="pf-strip">${pf.map(x=>`<img src="${photoURL(x)}" alt="">`).join('')}</div>`:'';})()}</div></div>`;}).join('')}`;
   };
   ['pc','pl','pd','pn'].forEach(k=>$('#'+k).addEventListener('input',drawSheet));
   if(models.length)drawSheet();
@@ -754,8 +865,7 @@ async function viewProposal(){
   };
   $('#pComp').onclick=async()=>{
     toast('Genero i composit…');const urls=[];
-    for(const m of models){const ph=photos.filter(p=>p.modelId===m.id);let ids=(m.compositIds||[]).filter(id=>ph.some(p=>p.id===id));
-      if(!ids.length)ids=[m.profilePhotoId,...ph.filter(p=>p.fav).map(p=>p.id),...ph.map(p=>p.id)].filter((v,i,a)=>v&&a.indexOf(v)===i).slice(0,5);
+    for(const m of models){const ph=photos.filter(p=>p.modelId===m.id);const ids=defaultComposit(m,ph);
       const ps=ids.map(id=>ph.find(p=>p.id===id));const[c1,c2]=await renderComposit(m,ps[0],ps.slice(1));urls.push(c1.toDataURL('image/jpeg',.9),c2.toDataURL('image/jpeg',.9));}
     printImages(urls,'Composit proposta');
   };
